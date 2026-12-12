@@ -209,19 +209,24 @@ export function useUsageSummary(
 
 export function useUsageSummaryByApp(
   range: UsageRangeSelection,
-  filters?: Pick<UsageScopeFilters, "providerName" | "model">,
+  filters?: UsageScopeFilters,
   options?: UsageQueryOptions,
 ) {
+  const source = filters?.appType;
   return useQuery({
-    queryKey: usageKeys.summaryByApp(
+    queryKey: [...usageKeys.summaryByApp(
       range.preset,
       range.customStartDate,
       range.customEndDate,
       filters,
       range.liveEndTime,
-    ),
+    ), source ?? null],
     queryFn: () => {
       const { startDate, endDate } = resolveUsageRange(range);
+      if (source) {
+        return usageApi.getUsageSummary(startDate, endDate, source, filters?.providerName, filters?.model)
+          .then(summary => [{appType:source,summary}]);
+      }
       return usageApi.getUsageSummaryByApp(
         startDate,
         endDate,
@@ -229,7 +234,7 @@ export function useUsageSummaryByApp(
         filters?.model,
       );
     },
-    placeholderData: keepPreviousData,
+    placeholderData: undefined,
     refetchInterval: options?.refetchInterval ?? DEFAULT_REFETCH_INTERVAL_MS,
     refetchIntervalInBackground: options?.refetchIntervalInBackground ?? false,
   });
