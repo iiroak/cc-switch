@@ -806,6 +806,15 @@ export function AppsPage() {
               <ProfileConfig />
             </SettingsCard>
           </div>
+          <DialogFooter>
+            <Button
+              variant="neutral"
+              size="regular"
+              onClick={() => setShowInstances(false)}
+            >
+              {t("common.close")}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

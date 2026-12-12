@@ -35,7 +35,7 @@ import { getRoutingReason } from "@/utils/routingReason";
 import type { AppMode } from "@/types/proxy";
 import type { Provider } from "@/types";
 import { SshGatewayRow } from "@/components/DesktopSsh";
-import { ArrowDown, ArrowUp, Plus, ExternalLink, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ExternalLink, Trash2 } from "lucide-react";
 type Options = {
   mode: AppMode | "";
   provider: string | null;
@@ -176,7 +176,6 @@ export function ProfileConfig() {
               set({ id: "", root: "", name: "", options: defaults });
             }}
           >
-            <Plus className="size-4" />
             {t("instances.clone")}
           </Button>
         }
@@ -232,118 +231,126 @@ export function ProfileConfig() {
               </DialogTitle>
               <DialogDescription>{t("instances.help")}</DialogDescription>
             </DialogHeader>
-            <label className="text-body">
-              {t("instances.name")}
-              <Input
-                value={draft.name}
-                maxLength={48}
-                onChange={(e) => set({ ...draft, name: e.target.value })}
-              />
-            </label>
-            {!draft.id && profiles.length > 0 && (
-              <SettingsRow
-                label={t("instances.copyFrom")}
-                help={{
-                  title: t("instances.copyFrom"),
-                  body: t("instances.copyHelp"),
-                }}
-                control={
-                  <Select
-                    value={copyFrom || "none"}
-                    onValueChange={(v) => setCopyFrom(v === "none" ? "" : v)}
-                  >
-                    <SelectTrigger
-                      className="w-52"
-                      aria-label={t("instances.copyFrom")}
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="none">
-                        {t("instances.copyNone")}
-                      </SelectItem>
-                      {profiles.map((x) => (
-                        <SelectItem key={x.id} value={x.id}>
-                          {x.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                }
-              />
-            )}
-            {!draft.id ? (
-              <DirectoryInput
-                label={t("instances.folder")}
-                value={draft.root}
-                resolvedValue=""
-                placeholder={t("instances.auto")}
-                onChange={(root) => set({ ...draft, root: root || "" })}
-                onBrowse={async () => {
-                  const root = await open({ directory: true, multiple: false });
-                  if (root) set({ ...draft, root });
-                }}
-                onReset={async () => set({ ...draft, root: "" })}
-              />
-            ) : (
-              <>
-                <SettingsSwitchRow
-                  label={t("instances.show")}
-                  checked={!draft.options.hidden}
-                  onCheckedChange={(show) =>
-                    set({
-                      ...draft,
-                      options: { ...draft.options, hidden: !show },
-                    })
-                  }
+            <div className="space-y-3 px-6">
+              <label className="block space-y-1.5 text-body">
+                {t("instances.name")}
+                <Input
+                  value={draft.name}
+                  maxLength={48}
+                  onChange={(e) => set({ ...draft, name: e.target.value })}
                 />
+              </label>
+              {!draft.id && profiles.length > 0 && (
                 <SettingsRow
-                  label={t("instances.restartPolicy")}
+                  label={t("instances.copyFrom")}
+                  help={{
+                    title: t("instances.copyFrom"),
+                    body: t("instances.copyHelp"),
+                  }}
                   control={
                     <Select
-                      value={draft.options.restart || "never"}
-                      onValueChange={(restart) =>
-                        set({
-                          ...draft,
-                          options: { ...draft.options, restart },
-                        })
-                      }
+                      value={copyFrom || "none"}
+                      onValueChange={(v) => setCopyFrom(v === "none" ? "" : v)}
                     >
                       <SelectTrigger
-                        id={`restart-policy-${draft.id}`}
                         className="w-52"
+                        aria-label={t("instances.copyFrom")}
                       >
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="never">
-                          {t("instances.never")}
+                        <SelectItem value="none">
+                          {t("instances.copyNone")}
                         </SelectItem>
-                        <SelectItem value="ask">
-                          {t("instances.askChoice")}
-                        </SelectItem>
-                        <SelectItem value="auto">
-                          {t("instances.autoRestart")}
-                        </SelectItem>
+                        {profiles.map((x) => (
+                          <SelectItem key={x.id} value={x.id}>
+                            {x.name}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   }
                 />
-                <label className="text-body">
-                  {t("instances.gateway")}
-                  <Input
-                    placeholder={t("instances.auto")}
-                    value={draft.options.gateway}
-                    onChange={(e) =>
+              )}
+              {!draft.id ? (
+                <DirectoryInput
+                  label={t("instances.folder")}
+                  value={draft.root}
+                  resolvedValue=""
+                  placeholder={t("instances.auto")}
+                  onChange={(root) => set({ ...draft, root: root || "" })}
+                  onBrowse={async () => {
+                    const root = await open({
+                      directory: true,
+                      multiple: false,
+                    });
+                    if (root) set({ ...draft, root });
+                  }}
+                  onReset={async () => set({ ...draft, root: "" })}
+                />
+              ) : (
+                <>
+                  <SettingsSwitchRow
+                    label={t("instances.show")}
+                    checked={!draft.options.hidden}
+                    onCheckedChange={(show) =>
                       set({
                         ...draft,
-                        options: { ...draft.options, gateway: e.target.value },
+                        options: { ...draft.options, hidden: !show },
                       })
                     }
                   />
-                </label>
-              </>
-            )}
+                  <SettingsRow
+                    label={t("instances.restartPolicy")}
+                    control={
+                      <Select
+                        value={draft.options.restart || "never"}
+                        onValueChange={(restart) =>
+                          set({
+                            ...draft,
+                            options: { ...draft.options, restart },
+                          })
+                        }
+                      >
+                        <SelectTrigger
+                          id={`restart-policy-${draft.id}`}
+                          className="w-52"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="never">
+                            {t("instances.never")}
+                          </SelectItem>
+                          <SelectItem value="ask">
+                            {t("instances.askChoice")}
+                          </SelectItem>
+                          <SelectItem value="auto">
+                            {t("instances.autoRestart")}
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                    }
+                  />
+                  <label className="block space-y-1.5 text-body">
+                    {t("instances.gateway")}
+                    <Input
+                      placeholder={t("instances.auto")}
+                      value={draft.options.gateway}
+                      onChange={(e) =>
+                        set({
+                          ...draft,
+                          options: {
+                            ...draft.options,
+                            gateway: e.target.value,
+                          },
+                        })
+                      }
+                    />
+                  </label>
+                </>
+              )}
+            </div>
             <DialogFooter>
               {draft.id && (
                 <Button
@@ -408,13 +415,15 @@ export function ProfileConfig() {
               </DialogTitle>
               <DialogDescription>{t("instances.deleteBody")}</DialogDescription>
             </DialogHeader>
-            <Input
-              autoFocus
-              aria-label={t("instances.name")}
-              placeholder={doomed.name}
-              value={typed}
-              onChange={(e) => setTyped(e.target.value)}
-            />
+            <div className="px-6">
+              <Input
+                autoFocus
+                aria-label={t("instances.name")}
+                placeholder={doomed.name}
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+              />
+            </div>
             <DialogFooter>
               <Button variant="neutral" onClick={() => setDoomed(null)}>
                 {t("common.cancel")}
