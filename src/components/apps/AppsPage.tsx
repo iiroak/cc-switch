@@ -1,4 +1,6 @@
 import { ProfileConfig } from "@/components/DesktopProfiles";
+import { SettingsCard } from "@/components/settings/SettingsLayout";
+import { isWindows } from "@/lib/platform";
 import {
   createContext,
   useContext,
@@ -372,6 +374,7 @@ export function AppsPage() {
   }, [sectionLayoutKey]);
 
   const [showCommands, setShowCommands] = useState(false);
+  const [showInstances, setShowInstances] = useState(false);
   const [showUninstallCommands, setShowUninstallCommands] = useState(false);
   const [pendingUninstall, setPendingUninstall] = useState<ToolName | null>(
     null,
@@ -697,6 +700,11 @@ export function AppsPage() {
                 >
                   {t("settings.toolDiagnose")}
                 </DropdownMenuItem>
+                {isWindows() && (
+                  <DropdownMenuItem onSelect={() => setShowInstances(true)}>
+                    {t("instances.profiles")}
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem onSelect={() => setShowCommands(true)}>
                   {t("appsPage.manualCommands")}
                 </DropdownMenuItem>
@@ -750,7 +758,6 @@ export function AppsPage() {
             <span />
           </div>
 
-          <ProfileConfig />
           {sections.map((section, index) => (
             <section key={section.key} aria-label={section.title}>
               {index > 0 && (
@@ -788,6 +795,19 @@ export function AppsPage() {
           ))}
         </div>
       </div>
+
+      <Dialog open={showInstances} onOpenChange={setShowInstances}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{t("instances.profiles")}</DialogTitle>
+          </DialogHeader>
+          <div className="px-6 pb-4">
+            <SettingsCard>
+              <ProfileConfig />
+            </SettingsCard>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={showCommands} onOpenChange={setShowCommands}>
         <DialogContent className="max-w-2xl">

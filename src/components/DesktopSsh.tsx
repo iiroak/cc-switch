@@ -89,7 +89,7 @@ export function SshGatewayRow() {
       control={
         <div className="flex items-center gap-2">
           <Input
-            className="w-64"
+            className="w-48"
             inputMode="url"
             placeholder="https://"
             value={value}
