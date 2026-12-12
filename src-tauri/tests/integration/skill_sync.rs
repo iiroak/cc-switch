@@ -15,14 +15,24 @@ fn write_skill(dir: &std::path::Path, name: &str) {
     .expect("write SKILL.md");
 }
 
+/// Returns false when the OS refuses symlinks for this user (Windows without Developer
+/// Mode or admin rights: os error 1314), so the test can skip instead of failing.
 #[cfg(unix)]
-fn symlink_dir(src: &std::path::Path, dest: &std::path::Path) {
+fn symlink_dir(src: &std::path::Path, dest: &std::path::Path) -> bool {
     std::os::unix::fs::symlink(src, dest).expect("create symlink");
+    true
 }
 
 #[cfg(windows)]
-fn symlink_dir(src: &std::path::Path, dest: &std::path::Path) {
-    std::os::windows::fs::symlink_dir(src, dest).expect("create symlink");
+fn symlink_dir(src: &std::path::Path, dest: &std::path::Path) -> bool {
+    match std::os::windows::fs::symlink_dir(src, dest) {
+        Ok(()) => true,
+        Err(e) if e.raw_os_error() == Some(1314) => {
+            eprintln!("symlink privilege not held; skipping");
+            false
+        }
+        Err(e) => panic!("create symlink: {e}"),
+    }
 }
 
 #[test]
@@ -131,8 +141,13 @@ fn sync_to_app_removes_disabled_and_orphaned_ssot_symlinks() {
 
     let opencode_skills_dir = home.join(".config").join("opencode").join("skills");
     fs::create_dir_all(&opencode_skills_dir).expect("create opencode skills dir");
-    symlink_dir(&disabled_skill, &opencode_skills_dir.join("disabled-skill"));
-    symlink_dir(&orphan_skill, &opencode_skills_dir.join("orphan-skill"));
+    if !symlink_dir(&disabled_skill, &opencode_skills_dir.join("disabled-skill")) {
+        return;
+    }
+    assert!(symlink_dir(
+        &orphan_skill,
+        &opencode_skills_dir.join("orphan-skill")
+    ));
 
     let state = create_test_state().expect("create test state");
     state

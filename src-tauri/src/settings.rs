@@ -550,7 +550,7 @@ pub struct AppSettings {
     /// 静默启动（程序启动时不显示主窗口，仅托盘运行）
     #[serde(default)]
     pub silent_startup: bool,
-    #[serde(default)]
+    #[serde(default = "default_true")]
     pub ask_restart_claude_desktop: bool,
     #[serde(default)]
     pub ask_restart_codex_desktop: bool,

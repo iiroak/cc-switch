@@ -11,9 +11,7 @@ it("launches by stable id and unlinks without deleting the profile", async () =>
     .spyOn(navigator, "userAgent", "get")
     .mockReturnValue("Windows");
   try {
-    const { ProfileConfig, ProfileLinks } = await import(
-      "@/components/DesktopProfiles"
-    );
+    const { ProfileConfig } = await import("@/components/DesktopProfiles");
     const profile = {
       id: "stable",
       name: "Research",
@@ -25,15 +23,20 @@ it("launches by stable id and unlinks without deleting the profile", async () =>
     render(
       <QueryClientProvider client={new QueryClient()}>
         <ProfileConfig />
-        <ProfileLinks collapsed={false} />
       </QueryClientProvider>,
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Research" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Open|instances.open/i }),
+    );
     expect(invoke).toHaveBeenCalledWith("launch_desktop_profile", {
       id: "stable",
     });
-    fireEvent.click(screen.getByRole("button", { name: /Manage|Gestionar/ }));
-    fireEvent.click(screen.getByRole("button", { name: /Unlink|Desvincular/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /Manage|instances.manage/i }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /Unlink|instances.unlink/i }),
+    );
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("save_desktop_profile", {
         ...profile,

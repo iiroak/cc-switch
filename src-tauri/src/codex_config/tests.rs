@@ -4420,6 +4420,11 @@ fn resolve_catalog_rejects_symlink_escaping_config_dir() {
     let linked = std::os::windows::fs::symlink_dir(&outside_dir, base_dir.join("link"));
     if let Err(err) = linked {
         // Windows 在 \\wsl.localhost 上建不了符号链接（Incorrect function），夹具无从构造
+        // Windows 无创建符号链接的权限（os error 1314）时夹具无从构造
+        if cfg!(windows) && err.raw_os_error() == Some(1314) {
+            eprintln!("symlink privilege not held ({err}); skipping");
+            return;
+        }
         assert!(crate::config::is_wsl_path(temp.path()), "symlink: {err}");
         eprintln!("cannot create symlinks on WSL share ({err}); skipping");
         return;

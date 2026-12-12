@@ -240,11 +240,7 @@ export function GeneralSection({
               return (
                 <SettingsSwitchRow
                   key={key}
-                  label={
-                    navigator.language.startsWith("es")
-                      ? `Preguntar si reiniciar ${name} al cambiar de ruta`
-                      : `Ask to restart ${name} when the route changes`
-                  }
+                  label={t("instances.ask", { name })}
                   checked={!!settings[key]}
                   onCheckedChange={(value) => void onAutoSave({ [key]: value })}
                 />

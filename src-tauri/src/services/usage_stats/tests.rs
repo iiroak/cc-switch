@@ -51,23 +51,52 @@ fn insert_usage_log(
 }
 
 #[test]
-fn desktop_seventeen_requests_match_filtered_cards() -> Result<(),AppError> {
-    let db=Database::memory()?;
-    let ts=local_ts(2026,6,10,12,0,0);
+fn desktop_seventeen_requests_match_filtered_cards() -> Result<(), AppError> {
+    let db = Database::memory()?;
+    let ts = local_ts(2026, 6, 10, 12, 0, 0);
     {
-        let conn=lock_conn!(db.conn);
+        let conn = lock_conn!(db.conn);
         for n in 0..19 {
-            let app=match n {17=>"claude",18=>"desktop-profile-test",_=>"claude-desktop"};
-            insert_usage_log(&conn,&format!("sample-{n}"),app,"p","model","proxy",ts+n,7,25,0,0,200,"0.1")?;
+            let app = match n {
+                17 => "claude",
+                18 => "desktop-profile-test",
+                _ => "claude-desktop",
+            };
+            insert_usage_log(
+                &conn,
+                &format!("sample-{n}"),
+                app,
+                "p",
+                "model",
+                "proxy",
+                ts + n,
+                7,
+                25,
+                0,
+                0,
+                200,
+                "0.1",
+            )?;
         }
     }
-    for (key,count) in [("claude-desktop",17),("desktop-profile-test",1)] {
-        let summary=db.get_usage_summary(None,None,Some(key),None,None)?;
-        let logs=db.get_request_logs(&LogFilters{app_type:Some(key.into()),..Default::default()},0,50)?;
-        assert_eq!(summary.total_requests,count);
-        assert_eq!(logs.total as i64,count as i64);
+    for (key, count) in [("claude-desktop", 17), ("desktop-profile-test", 1)] {
+        let summary = db.get_usage_summary(None, None, Some(key), None, None)?;
+        let logs = db.get_request_logs(
+            &LogFilters {
+                app_type: Some(key.into()),
+                ..Default::default()
+            },
+            0,
+            50,
+        )?;
+        assert_eq!(summary.total_requests, count);
+        assert_eq!(logs.total as i64, count as i64);
     }
-    assert_eq!(db.get_usage_summary(None,None,None,None,None)?.total_requests,19);
+    assert_eq!(
+        db.get_usage_summary(None, None, None, None, None)?
+            .total_requests,
+        19
+    );
     Ok(())
 }
 

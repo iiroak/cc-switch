@@ -334,6 +334,14 @@ impl ProxyServer {
                 get(handlers::handle_claude_desktop_models),
             )
             .route(
+                "/instances/:id/claude-desktop/v1/models",
+                get(handlers::instance_models),
+            )
+            .route(
+                "/instances/:id/claude-desktop/v1/messages",
+                post(handlers::instance_messages),
+            )
+            .route(
                 "/claude-desktop/v1/messages",
                 post(handlers::handle_claude_desktop_messages),
             )

@@ -551,7 +551,7 @@ pub(crate) fn sync_claude_session_logs(
         .iter()
         .filter(|(dir, _)| dir.is_dir() && dir != &projects_dir)
     {
-        jsonl_files.extend(collect_jsonl_files(&extra));
+        jsonl_files.extend(collect_jsonl_files(extra));
     }
 
     for file_path in &jsonl_files {

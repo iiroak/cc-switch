@@ -1,4 +1,5 @@
-import { ProfileLinks } from "@/components/DesktopProfiles";
+import { useDesktopProfiles } from "@/components/DesktopProfiles";
+import { Fragment } from "react";
 import { useRef, type ComponentType } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
@@ -59,7 +60,8 @@ interface SidebarProps {
   view: View;
   visibleApps: VisibleApps;
   settingsSection: SettingsSection;
-  onSelectApp: (app: AppId) => void;
+  onSelectApp: (app: AppId, profile?: string) => void;
+  instanceId?: string;
   onSelectPage: (page: GlobalPage | "settings") => void;
   onSelectSettingsSection: (section: SettingsSection) => void;
   onExitSettings: () => void;
@@ -211,6 +213,7 @@ function SidebarTopBar({
 // ─── 主目录 ────────────────────────────────────────────────────────────────
 
 function MainDirectory({
+  instanceId,
   collapsed,
   activeApp,
   view,
@@ -234,6 +237,7 @@ function MainDirectory({
   const { orderedApps } = useAppDisplayOrder(settings, i18n?.language);
   // 顺序跟应用页一致（已安装优先，再按拖动后的 appOrder）
   const apps = orderedApps.filter((app) => visibleApps[app]);
+  const instances = useDesktopProfiles().filter((p) => !p.options.hidden);
   const onAppPage = isAppPage(view);
 
   // 选了的项里是 0 的不写（没配定价时金额总是 0）；命中率在今天还没有请求时不写；
@@ -314,16 +318,29 @@ function MainDirectory({
           className="flex shrink-0 flex-col"
         >
           {apps.map((app) => (
-            <AppNavItem
-              key={app}
-              app={app}
-              collapsed={collapsed}
-              selected={onAppPage && activeApp === app}
-              status={appStatus(app)}
-              onSelect={() => onSelectApp(app)}
-            />
+            <Fragment key={app}>
+              <AppNavItem
+                key={app}
+                app={app}
+                collapsed={collapsed}
+                selected={onAppPage && activeApp === app && !instanceId}
+                status={appStatus(app)}
+                onSelect={() => onSelectApp(app)}
+              />
+              {app === "claude-desktop" &&
+                instances.map((p) => (
+                  <AppNavItem
+                    key={p.id}
+                    label={p.name}
+                    app={app}
+                    collapsed={collapsed}
+                    selected={onAppPage && instanceId === p.id}
+                    status={{ mode: p.options.mode || "direct", alert: false }}
+                    onSelect={() => onSelectApp(app, p.id)}
+                  />
+                ))}
+            </Fragment>
           ))}
-          <ProfileLinks collapsed={collapsed}/>
         </div>
       </div>
 
@@ -416,12 +433,14 @@ function modeTag(
 }
 
 function AppNavItem({
+  label,
   app,
   collapsed,
   selected,
   status,
   onSelect,
 }: {
+  label?: string;
   app: AppId;
   collapsed: boolean;
   selected: boolean;
@@ -429,7 +448,7 @@ function AppNavItem({
   onSelect: () => void;
 }) {
   const { t } = useTranslation();
-  const name = APP_DISPLAY_NAME[app];
+  const name = label ?? APP_DISPLAY_NAME[app];
   const tag = modeTag(status, t);
   const modeName =
     status.mode === "route"

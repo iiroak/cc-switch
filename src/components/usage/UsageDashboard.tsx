@@ -596,7 +596,7 @@ export function UsageDashboard({
   }, [settings?.visibleApps, orderedApps, appType, profiles.length]);
   const appFilterIndicator = useSlidingIndicator<HTMLDivElement>(
     '[aria-pressed="true"]',
-    `${appType}:${filterApps.join(",")}`,
+    `${appType}:${filterApps.join(",") + profiles.map((p) => p.id + p.options.hidden).join()}`,
   );
   const chipClass = (pressed: boolean) =>
     cn(
@@ -622,7 +622,7 @@ export function UsageDashboard({
         ref={appFilterIndicator.ref}
         role="group"
         aria-label={t("usage.appFilter.label")}
-        className="relative flex h-8 shrink-0 items-center gap-0.5 rounded-[8px] border border-border-strong bg-surface p-[2px]"
+        className="relative flex h-8 max-w-full overflow-x-auto shrink-0 items-center gap-0.5 rounded-[8px] border border-border-strong bg-surface p-[2px]"
       >
         <SegmentThumb
           rect={appFilterIndicator.rect}
@@ -640,54 +640,55 @@ export function UsageDashboard({
           {t("usage.appFilter.all")}
         </button>
         {/* 应用只露图标，名字放悬停提示和 aria-label */}
-        {profiles.length > 0 &&
-          [
-            { source: "claude-desktop" as const, name: "Desktop · Router" },
-            ...profiles.map((p) => ({
-              source: `desktop-profile-${p.id}` as const,
-              name: p.name,
-            })),
-          ].map(({ source, name }) => (
-            <button
-              key={source}
-              type="button"
-              aria-label={name}
-              title={
-                source === "claude-desktop"
-                  ? "Desktop gateway requests"
-                  : "Recorded Code sessions only"
-              }
-              aria-pressed={appType === source}
-              className={cn(
-                chipClass(appType === source),
-                "whitespace-nowrap gap-1 px-2",
-              )}
-              onClick={() => changeAppType(source)}
-            >
-              <AppGlyph app="claude-desktop" size={15} />
-              {name}
-            </button>
+        {[
+          ...filterApps.map((app) => ({
+            source: app as AppTypeFilter,
+            glyph: app,
+            name: APP_DISPLAY_NAME[app],
+          })),
+          ...(profiles.length &&
+          settings?.visibleApps?.["claude-desktop"] !== false
+            ? [
+                {
+                  source: "claude-desktop" as const,
+                  glyph: "claude-desktop" as const,
+                  name: APP_DISPLAY_NAME["claude-desktop"],
+                },
+                ...profiles
+                  .filter((p) => !p.options.hidden)
+                  .map((p) => ({
+                    source: ("desktop-profile-" + p.id) as AppTypeFilter,
+                    glyph: "claude-desktop" as const,
+                    name: p.name,
+                  })),
+              ]
+            : []),
+        ]
+          .sort((a, b) =>
+            !profiles.length
+              ? 0
+              : orderedApps.indexOf(a.glyph) - orderedApps.indexOf(b.glyph),
+          )
+          .map(({ source: app, glyph, name }) => (
+            <HoverTip key={app} content={name}>
+              <button
+                type="button"
+                aria-pressed={appType === app}
+                aria-label={name}
+                className={cn(
+                  chipClass(appType === app),
+                  "w-[30px] justify-center px-0",
+                )}
+                onClick={() => changeAppType(app)}
+              >
+                <AppGlyph
+                  app={glyph}
+                  size={16}
+                  badgeClassName={appType === app ? "bg-subtle" : "bg-surface"}
+                />
+              </button>
+            </HoverTip>
           ))}
-        {filterApps.map((app) => (
-          <HoverTip key={app} content={APP_DISPLAY_NAME[app]}>
-            <button
-              type="button"
-              aria-pressed={appType === app}
-              aria-label={APP_DISPLAY_NAME[app]}
-              className={cn(
-                chipClass(appType === app),
-                "w-[30px] justify-center px-0",
-              )}
-              onClick={() => changeAppType(app)}
-            >
-              <AppGlyph
-                app={app}
-                size={16}
-                badgeClassName={appType === app ? "bg-subtle" : "bg-surface"}
-              />
-            </button>
-          </HoverTip>
-        ))}
       </div>
       {/* 供应商 / 模型是上下级：级联菜单，悬停供应商展开它名下的模型；
           点供应商本身＝只按供应商筛（全部模型） */}

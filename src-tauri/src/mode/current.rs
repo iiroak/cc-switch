@@ -40,6 +40,10 @@ pub fn is_proxy(app: &AppType) -> bool {
 /// 有没有应用在路由模式（含 Claude Desktop），状态文件只读一次。
 pub fn any_proxy() -> bool {
     proxy_flags(AppType::ALL).contains(&true)
+        || crate::desktop_profiles::desktop_profiles()
+            .unwrap_or_default()
+            .iter()
+            .any(|p| p.options.routed())
 }
 
 pub fn proxy_flags<const N: usize>(apps: [AppType; N]) -> [bool; N] {

@@ -201,6 +201,24 @@ pub fn run(
     run_at_paths(db, &paths, op, write, target)
 }
 
+pub(crate) fn apply_instance(
+    db: &Database,
+    root: &Path,
+    profile: Option<&Value>,
+) -> Result<(), AppError> {
+    let paths = paths_from_override(&root.join("Claude-3p"));
+    let write = profile
+        .map(DesktopTarget::Profile)
+        .unwrap_or(DesktopTarget::Official);
+    run_at_paths(
+        db,
+        &paths,
+        "desktop-instance",
+        Some(write),
+        PendingTarget::default(),
+    )
+}
+
 fn run_at_paths(
     db: &Database,
     paths: &ClaudeDesktopPaths,
@@ -1185,6 +1203,12 @@ fn direct_profile(provider: &Provider) -> Result<Value, AppError> {
 
 /// 本地路由的 `/claude-desktop` 入口。`proxy_url` 是路由服务的地址（不带路径）。
 pub fn gateway_base_url(proxy_url: &str) -> String {
+    #[cfg(windows)]
+    if proxy_url.trim_end_matches('/') == "http://127.0.0.1:15721" {
+        if let Some(base) = crate::desktop_restart::ssh_gateway() {
+            return base;
+        }
+    }
     format!(
         "{}{}",
         proxy_url.trim_end_matches('/'),
@@ -2294,7 +2318,11 @@ mod tests {
     }
 
     #[test]
+    #[serial_test::serial]
     fn claude_desktop_native_provider_without_catalog_can_start_routing() {
+        // 隔离真实用户的 desktop-ssh-url.txt，否则本机配置的网关会顶替 127.0.0.1。
+        let home = TempDir::new().expect("tempdir");
+        let _home = crate::test_support::EnvVars::new().set("CC_SWITCH_TEST_HOME", home.path());
         for with_meta in [false, true] {
             let mut provider = direct_provider("native");
             if !with_meta {
@@ -2437,7 +2465,10 @@ mod tests {
     }
 
     #[test]
+    #[serial_test::serial]
     fn claude_desktop_proxy_accepts_managed_oauth_providers_without_static_key() {
+        let home = TempDir::new().expect("tempdir");
+        let _home = crate::test_support::EnvVars::new().set("CC_SWITCH_TEST_HOME", home.path());
         for (provider_type, api_format) in [
             ("github_copilot", "openai_chat"),
             ("codex_oauth", "openai_responses"),

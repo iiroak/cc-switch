@@ -1,7 +1,4 @@
 mod agy_config;
-mod desktop_profiles;
-#[cfg(windows)]
-mod desktop_restart;
 #[cfg(all(test, unix))]
 mod agy_smoke_tests;
 mod app_config;
@@ -23,6 +20,11 @@ mod copilot_vscode;
 mod database;
 mod deeplink;
 mod desktop_app;
+mod desktop_profiles;
+#[cfg(windows)]
+mod desktop_restart;
+#[cfg(windows)]
+mod desktop_ssh;
 mod dsh_config;
 mod error;
 #[cfg(test)]
@@ -1211,7 +1213,7 @@ pub fn run() {
             log::info!("=== Registering deep-link URL handler ===");
 
             // Linux 和 Windows 调试模式需要显式注册
-            #[cfg(any(target_os = "linux", all(debug_assertions, windows)))]
+            #[cfg(target_os = "linux")]
             {
                 #[cfg(target_os = "linux")]
                 {
@@ -1333,7 +1335,7 @@ pub fn run() {
             // 将同一个实例注入到全局状态，避免重复创建导致的不一致
             app.manage(app_state);
             #[cfg(windows)]
-            desktop_restart::watch();
+            desktop_restart::init(app.handle().clone());
             app.manage(services::kimi_oauth::KimiOAuthManager::default());
             app.manage(commands::QoderAuthState::default());
 
@@ -1644,7 +1646,19 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             desktop_profiles::desktop_profiles,
+            desktop_profiles::set_instance,
+            #[cfg(windows)]
+            desktop_restart::desktop_restart_answer,
+            #[cfg(windows)]
+            desktop_restart::request_instance_restart,
+            #[cfg(windows)]
+            desktop_ssh::get_desktop_ssh_gateway,
+            #[cfg(windows)]
+            desktop_ssh::set_desktop_ssh_gateway,
+            #[cfg(windows)]
+            desktop_ssh::test_desktop_ssh_gateway,
             desktop_profiles::save_desktop_profile,
+            desktop_profiles::delete_desktop_profile,
             desktop_profiles::launch_desktop_profile,
             commands::get_providers,
             commands::get_unreadable_providers,

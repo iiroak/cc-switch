@@ -100,6 +100,12 @@ import { APP_DISPLAY_NAME, AppGlyph } from "@/components/shell/AppGlyph";
 import { ProfileSwitcher } from "@/components/profiles/ProfileSwitcher";
 import { ProviderList } from "@/components/providers/ProviderList";
 import {
+  InstanceProviders,
+  LaunchProfile,
+  useDesktopProfiles,
+} from "@/components/DesktopProfiles";
+import { InstanceRestart } from "@/components/InstanceRestart";
+import {
   hasOpencodeDefinition,
   isNativeOpencodeConfig,
 } from "@/components/providers/forms/helpers/opencodeFormUtils";
@@ -242,6 +248,13 @@ function App() {
   const { hasUpdate } = useUpdate();
 
   const [activeApp, setActiveApp] = useState<AppId>(getInitialApp);
+  const [instanceId, setInstanceId] = useState<string>();
+  const selectedProfile = useDesktopProfiles().find(
+    (p) =>
+      activeApp === "claude-desktop" &&
+      p.id === instanceId &&
+      !p.options.hidden,
+  );
   const sharedFeatureApp = sharedFeatureAppOf(activeApp);
   const [currentView, setCurrentView] = useState<View>(readStoredView);
   const [settingsSection, setSettingsSection] =
@@ -1014,9 +1027,10 @@ function App() {
     setCurrentView(settingsReturnViewRef.current);
   };
 
-  const selectApp = (app: AppId) => {
+  const selectApp = (app: AppId, profile?: string) => {
     if (managementBusyRef.current) return;
-    if (confirmLeave(() => selectApp(app))) return;
+    if (confirmLeave(() => selectApp(app, profile))) return;
+    setInstanceId(profile);
     closeProviderPanels();
     setActiveApp(app);
     localStorage.setItem(APP_STORAGE_KEY, app);
@@ -1542,7 +1556,7 @@ function App() {
     <AppPageHeader
       variant="app"
       icon={<AppGlyph app={activeApp} size={20} badgeClassName="bg-app" />}
-      title={APP_DISPLAY_NAME[activeApp]}
+      title={selectedProfile?.name ?? APP_DISPLAY_NAME[activeApp]}
       truncateTitle={currentView === "providers" && Boolean(modeAppId)}
       titleExtra={
         currentView === "providers" && modeAppId ? (
@@ -1615,7 +1629,7 @@ function App() {
               <HermesMemorySaveButton />
             </Suspense>
           )}
-          {appMenu}
+          {selectedProfile ? <LaunchProfile p={selectedProfile} /> : appMenu}
         </>
       }
     />
@@ -1682,6 +1696,16 @@ function App() {
   };
 
   const renderProviderList = () => {
+    if (selectedProfile)
+      return (
+        <InstanceProviders
+          key={selectedProfile.id}
+          profile={selectedProfile}
+          providers={providers}
+          isLoading={isLoading}
+          {...listCallbacks}
+        />
+      );
     if (modeAppId) {
       const startupFailure = startupFailures.find(
         (failure) => failure.appType === modeAppId,
@@ -1958,6 +1982,7 @@ function App() {
           visibleApps={visibleApps}
           settingsSection={settingsSection}
           onSelectApp={selectApp}
+          instanceId={selectedProfile?.id}
           onSelectPage={openPageFromNav}
           onSelectSettingsSection={(section) => {
             setAppConfigScrollTarget(undefined);
@@ -2010,6 +2035,7 @@ function App() {
             <Suspense fallback={<PageLoading />}>{renderContent()}</Suspense>
           </div>
           <AutoUpdatePrompt />
+          <InstanceRestart />
         </main>
       </div>
 

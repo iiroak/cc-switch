@@ -294,6 +294,56 @@ pub async fn handle_messages(
     handle_messages_for_app(state, request, AppType::Claude, "Claude", "claude", None).await
 }
 
+fn instance_selection(
+    state: &ProxyState,
+    id: &str,
+    headers: &axum::http::HeaderMap,
+) -> Result<crate::desktop_profiles::routing::Selection, ProxyError> {
+    use crate::desktop_profiles::routing;
+    uuid::Uuid::parse_str(id).map_err(|_| ProxyError::NoAvailableProvider)?;
+    let token = state
+        .db
+        .get_setting(&routing::key(id))
+        .map_err(|e| ProxyError::DatabaseError(e.to_string()))?
+        .filter(|s| !s.is_empty())
+        .ok_or(ProxyError::NoAvailableProvider)?;
+    validate_claude_desktop_gateway_token(headers, &token)?;
+    routing::selection(&state.db, id).map_err(ProxyError::ConfigError)
+}
+pub async fn instance_models(
+    State(state): State<ProxyState>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+    headers: axum::http::HeaderMap,
+) -> Result<Json<Value>, ProxyError> {
+    let selected = instance_selection(&state, &id, &headers)?;
+    let mut result = crate::claude_desktop_config::model_list_response(&selected.provider)
+        .map_err(|e| ProxyError::ConfigError(e.to_string()))?;
+    if let Some(items) = result["data"].as_array_mut() {
+        items.extend(selected.extra.into_iter().map(|(_,m)|json!({"id":m.id,"type":"model","display_name":m.label,"created_at":crate::claude_desktop_config::DEFAULT_CREATED_AT})));
+    }
+    Ok(Json(result))
+}
+pub async fn instance_messages(
+    State(state): State<ProxyState>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+    mut request: axum::extract::Request,
+) -> Result<axum::response::Response, ProxyError> {
+    let selection = instance_selection(&state, &id, request.headers())?;
+    request
+        .extensions_mut()
+        .insert(std::sync::Arc::new(selection));
+    *request.uri_mut() = axum::http::Uri::from_static("/v1/messages");
+    handle_messages_for_app(
+        state,
+        request,
+        AppType::ClaudeDesktop,
+        "Claude Desktop",
+        "claude-desktop",
+        None,
+    )
+    .await
+}
+
 pub async fn handle_claude_desktop_messages(
     State(state): State<ProxyState>,
     request: axum::extract::Request,
@@ -371,9 +421,26 @@ async fn handle_messages_for_app(
     let body_bytes = read_request_body_limited(body, MAX_REQUEST_BODY_BYTES).await?;
     let mut body: Value = serde_json::from_slice(&body_bytes)
         .map_err(|e| ProxyError::Internal(format!("Failed to parse request body: {e}")))?;
-    let stack = match resolve_stack_target(&state, &app_type, &mut body) {
-        Ok(stack) => stack,
-        Err(rejected) => return Ok(*rejected),
+    let instance = extensions.get::<std::sync::Arc<crate::desktop_profiles::routing::Selection>>();
+    let stack = if let Some(s) = instance {
+        let original_model = body["model"].as_str().unwrap_or_default().to_owned();
+        let (provider, upstream_model) =
+            if let Some((other, m)) = s.extra.iter().find(|(_, m)| m.id == original_model) {
+                body["model"] = json!(m.upstream);
+                (other.clone(), m.upstream.clone())
+            } else {
+                (s.provider.clone(), original_model.clone())
+            };
+        Some(crate::mode::stack::StackTarget {
+            provider,
+            upstream_model,
+            original_model,
+        })
+    } else {
+        match resolve_stack_target(&state, &app_type, &mut body) {
+            Ok(stack) => stack,
+            Err(rejected) => return Ok(*rejected),
+        }
     };
 
     let mut ctx = RequestContext::new(
@@ -387,6 +454,20 @@ async fn handle_messages_for_app(
     )
     .await?;
 
+    if let Some(s) = instance {
+        // The existing stream collector requires a static app key. Intern only
+        // validated, registered IDs, never arbitrary incoming path values.
+        static SOURCES: std::sync::LazyLock<
+            std::sync::Mutex<std::collections::HashMap<String, &'static str>>,
+        > = std::sync::LazyLock::new(Default::default);
+        ctx.app_type_str = *SOURCES
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(s.profile.id.clone())
+            .or_insert_with(|| {
+                Box::leak(format!("desktop-profile-{}", s.profile.id).into_boxed_str())
+            });
+    }
     let raw_endpoint = uri
         .path_and_query()
         .map(|path_and_query| path_and_query.as_str())

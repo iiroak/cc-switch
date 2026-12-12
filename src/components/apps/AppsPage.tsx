@@ -1,3 +1,4 @@
+import { ProfileConfig } from "@/components/DesktopProfiles";
 import {
   createContext,
   useContext,
@@ -749,6 +750,7 @@ export function AppsPage() {
             <span />
           </div>
 
+          <ProfileConfig />
           {sections.map((section, index) => (
             <section key={section.key} aria-label={section.title}>
               {index > 0 && (

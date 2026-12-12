@@ -414,6 +414,8 @@ pub fn commit_target(
     app: &str,
     target: &PendingTarget,
 ) -> Result<(), AppError> {
+    #[cfg(windows)]
+    let previous = crate::desktop_restart::current(app);
     if let Some(id) = target.pointer.as_deref() {
         let app_type: crate::app_config::AppType = app.parse()?;
         crate::settings::set_current_provider(&app_type, Some(id))?;
@@ -444,6 +446,10 @@ pub fn commit_target(
     }
     if let Some(mode) = &target.state {
         mirror_proxy_flag(db, app, mode.is_proxy())?;
+    }
+    #[cfg(windows)]
+    if previous.is_some() && previous != crate::desktop_restart::current(app) {
+        crate::desktop_restart::changed(app.into(), false);
     }
     Ok(())
 }
