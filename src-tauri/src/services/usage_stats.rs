@@ -509,6 +509,16 @@ fn folded_app_type_sql(column: &str) -> String {
     format!("CASE WHEN {column} = 'claude-desktop' THEN 'claude' ELSE {column} END")
 }
 
+/// Requests made through a Claude Desktop profile are logged as `desktop-profile-<id>`,
+/// but their providers are the `claude-desktop` ones: join them there, or the provider
+/// name falls back to the raw provider id.
+fn provider_app_type_sql(log_alias: &str) -> String {
+    format!(
+        "CASE WHEN {log_alias}.app_type LIKE 'desktop-profile-%' \
+         THEN 'claude-desktop' ELSE {log_alias}.app_type END"
+    )
+}
+
 /// SQL 片段：把日志/汇总行 LEFT JOIN 到 providers 表以取得供应商名称。
 /// `proxy_request_logs` 与 `usage_daily_rollups` 的 (provider_id, app_type)
 /// 形状相同，两者皆可作为 `log_alias`。providers 主键即 (id, app_type)，
@@ -517,7 +527,8 @@ fn providers_join(log_alias: &str, provider_alias: &str) -> String {
     format!(
         "LEFT JOIN providers {provider_alias} \
          ON {log_alias}.provider_id = {provider_alias}.id \
-         AND {log_alias}.app_type = {provider_alias}.app_type"
+         AND {} = {provider_alias}.app_type",
+        provider_app_type_sql(log_alias)
     )
 }
 
@@ -1897,7 +1908,7 @@ impl Database {
                     COALESCE(SUM(l.cache_read_tokens), 0) as cache_read,
                     COALESCE(SUM(({fresh_input_detail}) + l.cache_creation_tokens + l.cache_read_tokens), 0) as cacheable
                 FROM proxy_request_logs l
-                LEFT JOIN providers p ON l.provider_id = p.id AND l.app_type = p.app_type
+                LEFT JOIN providers p ON l.provider_id = p.id AND CASE WHEN l.app_type LIKE 'desktop-profile-%' THEN 'claude-desktop' ELSE l.app_type END = p.app_type
                 {detail_where}
                 GROUP BY l.provider_id, l.app_type
                 UNION ALL
@@ -1915,7 +1926,7 @@ impl Database {
                     COALESCE(SUM(r.cache_read_tokens), 0),
                     COALESCE(SUM(({fresh_input_rollup}) + r.cache_creation_tokens + r.cache_read_tokens), 0)
                 FROM usage_daily_rollups r
-                LEFT JOIN providers p2 ON r.provider_id = p2.id AND r.app_type = p2.app_type
+                LEFT JOIN providers p2 ON r.provider_id = p2.id AND CASE WHEN r.app_type LIKE 'desktop-profile-%' THEN 'claude-desktop' ELSE r.app_type END = p2.app_type
                 {rollup_where}
                 GROUP BY r.provider_id, r.app_type
             )
@@ -2237,7 +2248,7 @@ impl Database {
         // 获取总数
         let count_sql = format!(
             "SELECT COUNT(*) FROM proxy_request_logs l
-             LEFT JOIN providers p ON l.provider_id = p.id AND l.app_type = p.app_type
+             LEFT JOIN providers p ON l.provider_id = p.id AND CASE WHEN l.app_type LIKE 'desktop-profile-%' THEN 'claude-desktop' ELSE l.app_type END = p.app_type
              {where_clause}"
         );
         let mut count_cache = lock_conn!(self.log_count_cache);
@@ -2277,7 +2288,7 @@ impl Database {
                     l.status_code, l.error_message, l.created_at, l.data_source, l.pricing_model,
                     l.input_token_semantics, {logs_fresh_input} AS fresh_input_tokens
              FROM proxy_request_logs l
-             LEFT JOIN providers p ON l.provider_id = p.id AND l.app_type = p.app_type
+             LEFT JOIN providers p ON l.provider_id = p.id AND CASE WHEN l.app_type LIKE 'desktop-profile-%' THEN 'claude-desktop' ELSE l.app_type END = p.app_type
              {where_clause}
              ORDER BY l.created_at DESC
              LIMIT ? OFFSET ?"
@@ -2322,7 +2333,7 @@ impl Database {
                     l.status_code, l.error_message, l.created_at, l.data_source, l.pricing_model,
                     l.input_token_semantics, {detail_fresh_input} AS fresh_input_tokens
              FROM proxy_request_logs l
-             LEFT JOIN providers p ON l.provider_id = p.id AND l.app_type = p.app_type
+             LEFT JOIN providers p ON l.provider_id = p.id AND CASE WHEN l.app_type LIKE 'desktop-profile-%' THEN 'claude-desktop' ELSE l.app_type END = p.app_type
              WHERE l.request_id = ?"
         );
         let result = conn.query_row(&detail_sql, [request_id], row_to_request_log_detail);

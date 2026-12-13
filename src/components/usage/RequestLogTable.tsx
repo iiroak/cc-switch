@@ -9,6 +9,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useRequestLogs } from "@/lib/query/usage";
+import { useProfileNames } from "@/components/DesktopProfiles";
 import { TablePagination } from "./TablePagination";
 import { HelpTip } from "@/components/ui/help-tip";
 import { AppGlyph, APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
@@ -101,8 +102,30 @@ export function isKnownAppId(appType: string): appType is AppId {
   return appType in APP_DISPLAY_NAME;
 }
 
-export function appDisplayName(appType: string): string {
-  return isKnownAppId(appType) ? APP_DISPLAY_NAME[appType] : appType;
+const PROFILE_PREFIX = "desktop-profile-";
+
+/** Requests made through a Claude Desktop profile are stored as `desktop-profile-<id>`. */
+export function isProfileApp(appType: string): boolean {
+  return appType.startsWith(PROFILE_PREFIX);
+}
+
+function profileLabel(
+  appType: string,
+  names?: ReadonlyMap<string, string>,
+): string | null {
+  if (!isProfileApp(appType)) return null;
+  const id = appType.slice(PROFILE_PREFIX.length);
+  return names?.get(id) ?? `Desktop ${id.slice(0, 8)}`;
+}
+
+export function appDisplayName(
+  appType: string,
+  names?: ReadonlyMap<string, string>,
+): string {
+  return (
+    profileLabel(appType, names) ??
+    (isKnownAppId(appType) ? APP_DISPLAY_NAME[appType] : appType)
+  );
 }
 
 /**
@@ -131,8 +154,14 @@ const APP_SHORT_NAME: Record<AppId, string> = {
   zcode: "ZCode",
 };
 
-export function appShortName(appType: string): string {
-  return isKnownAppId(appType) ? APP_SHORT_NAME[appType] : appType;
+export function appShortName(
+  appType: string,
+  names?: ReadonlyMap<string, string>,
+): string {
+  return (
+    profileLabel(appType, names) ??
+    (isKnownAppId(appType) ? APP_SHORT_NAME[appType] : appType)
+  );
 }
 
 const isSuccessStatus = (code: number) => code >= 200 && code < 300;
@@ -196,6 +225,7 @@ export function RequestLogTable({
 }: RequestLogTableProps) {
   const { t, i18n } = useTranslation();
   const { money, usdHint } = useMoneyFormat();
+  const profileNames = useProfileNames();
   const [page, setPage] = useState(0);
 
   const effectiveFilters: LogFilters = {
@@ -453,17 +483,25 @@ export function RequestLogTable({
         <td className={cn(usageTable.td, "w-px")}>
           <span
             className="flex items-center gap-1.5"
-            title={appDisplayName(log.appType)}
+            title={appDisplayName(log.appType, profileNames)}
           >
-            {isKnownAppId(log.appType) && (
+            {(isKnownAppId(log.appType) || isProfileApp(log.appType)) && (
               <AppGlyph
-                app={log.appType}
+                app={
+                  isProfileApp(log.appType)
+                    ? "claude-desktop"
+                    : (log.appType as AppId)
+                }
                 size={14}
                 badgeClassName="bg-surface"
               />
             )}
-            <span aria-hidden="true">{appShortName(log.appType)}</span>
-            <span className="sr-only">{appDisplayName(log.appType)}</span>
+            <span aria-hidden="true" className="max-w-40 truncate">
+              {appShortName(log.appType, profileNames)}
+            </span>
+            <span className="sr-only">
+              {appDisplayName(log.appType, profileNames)}
+            </span>
           </span>
         </td>
       ),

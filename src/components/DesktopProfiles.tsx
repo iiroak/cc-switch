@@ -1,4 +1,4 @@
-import { useState, type ComponentProps } from "react";
+import { useMemo, useState, type ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
@@ -70,6 +70,14 @@ export function useDesktopProfiles() {
           options: { ...defaults, ...p.options },
         })),
     }).data ?? []
+  );
+}
+/** id -> name of the registered profiles, for labelling usage rows. */
+export function useProfileNames(): ReadonlyMap<string, string> {
+  const profiles = useDesktopProfiles();
+  return useMemo(
+    () => new Map(profiles.map((p) => [p.id, p.name])),
+    [profiles],
   );
 }
 export function LaunchProfile({ p }: { p: Profile }) {

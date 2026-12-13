@@ -30,6 +30,7 @@ import {
   parseFiniteNumber,
 } from "./format";
 import { appDisplayName } from "./RequestLogTable";
+import { useProfileNames } from "@/components/DesktopProfiles";
 import { getUsageProviderLabel } from "./providerLabel";
 
 interface RequestDetailPanelProps {
@@ -117,6 +118,7 @@ function DetailSection({ title, rows }: { title: string; rows: DetailRow[] }) {
 function useDetailSections(request: RequestLog) {
   const { t, i18n } = useTranslation();
   const { money, moneyTitle } = useMoneyFormat();
+  const profileNames = useProfileNames();
   const usd = (value: string) => money(value, 4);
   const locale = getLocaleFromLanguage(getResolvedLang(i18n));
   const freshInput = request.freshInputTokens;
@@ -138,7 +140,7 @@ function useDetailSections(request: RequestLog) {
     {
       key: "app",
       label: t("usage.app"),
-      value: appDisplayName(request.appType),
+      value: appDisplayName(request.appType, profileNames),
     },
     {
       key: "provider",

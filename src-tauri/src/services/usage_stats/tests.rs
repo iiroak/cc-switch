@@ -5510,3 +5510,64 @@ fn pricing_snapshot_matches_sql_and_refreshes_after_mutations() -> Result<(), Ap
     );
     Ok(())
 }
+
+#[test]
+fn profile_requests_show_the_desktop_provider_name_not_its_id() -> Result<(), AppError> {
+    let db = Database::memory()?;
+    let ts = local_ts(2026, 6, 10, 12, 0, 0);
+    {
+        let conn = lock_conn!(db.conn);
+        conn.execute(
+            "INSERT INTO providers (id, app_type, name, settings_config) VALUES (?, ?, ?, '{}')",
+            params!["44df397c", "claude-desktop", "Codex Empresa"],
+        )?;
+        // One request through a profile, one through the main Claude Desktop route.
+        insert_usage_log(
+            &conn,
+            "profile-1",
+            "desktop-profile-abc",
+            "44df397c",
+            "m",
+            "proxy",
+            ts,
+            10,
+            5,
+            0,
+            0,
+            200,
+            "0.1",
+        )?;
+        insert_usage_log(
+            &conn,
+            "main-1",
+            "claude-desktop",
+            "44df397c",
+            "m",
+            "proxy",
+            ts + 1,
+            10,
+            5,
+            0,
+            0,
+            200,
+            "0.1",
+        )?;
+    }
+
+    let stats = db.get_provider_stats(None, None, None, None, None)?;
+    assert!(
+        stats.iter().all(|s| s.provider_name == "Codex Empresa"),
+        "{:?}",
+        stats.iter().map(|s| &s.provider_name).collect::<Vec<_>>()
+    );
+    let logs = db.get_request_logs(&LogFilters::default(), 0, 20)?;
+    assert_eq!(logs.data.len(), 2);
+    assert!(logs
+        .data
+        .iter()
+        .all(|l| l.provider_name.as_deref() == Some("Codex Empresa")));
+    // Filtering by that name finds both rows too.
+    let by_name = db.get_provider_stats(None, None, None, Some("Codex Empresa"), None)?;
+    assert_eq!(by_name.iter().map(|s| s.request_count).sum::<u64>(), 2);
+    Ok(())
+}
