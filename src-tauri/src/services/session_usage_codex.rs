@@ -1141,41 +1141,53 @@ pub(crate) fn sync_codex_usage_with_cursors(
     db: &Database,
     cursors: &crate::services::session_usage::SyncCursors,
 ) -> Result<SessionSyncResult, AppError> {
-    let codex_dir = get_codex_config_dir();
-    let files = collect_codex_session_files(&codex_dir);
-    let rollout_index = build_rollout_index(&files);
+    let mut codex_dirs = vec![get_codex_config_dir()];
+    for mirror_dir in crate::services::codex_remote_sync::sync_remote_usage_mirrors() {
+        if !codex_dirs.contains(&mirror_dir) {
+            codex_dirs.push(mirror_dir);
+        }
+    }
+
     let mut pass = CodexSyncPass::from_cursors(std::borrow::Cow::Borrowed(cursors));
+    let mut all_files = Vec::new();
 
     let mut result = SessionSyncResult {
         imported: 0,
         skipped: 0,
-        files_scanned: files.len() as u32,
+        files_scanned: 0,
         suspected_duplicates: 0,
         deferred_files: 0,
         errors: vec![],
     };
 
-    for file_path in &files {
-        match sync_single_codex_file(db, file_path, &rollout_index, &mut pass) {
-            Ok(file_result) => {
-                result.imported = result.imported.saturating_add(file_result.imported);
-                result.skipped = result.skipped.saturating_add(file_result.skipped);
-                result.suspected_duplicates = result
-                    .suspected_duplicates
-                    .saturating_add(file_result.suspected_duplicates);
-                if file_result.deferred {
-                    result.deferred_files = result.deferred_files.saturating_add(1);
+    for codex_dir in &codex_dirs {
+        let files = collect_codex_session_files(codex_dir);
+        result.files_scanned = result.files_scanned.saturating_add(files.len() as u32);
+        let rollout_index = build_rollout_index(&files);
+
+        for file_path in &files {
+            match sync_single_codex_file(db, file_path, &rollout_index, &mut pass) {
+                Ok(file_result) => {
+                    result.imported = result.imported.saturating_add(file_result.imported);
+                    result.skipped = result.skipped.saturating_add(file_result.skipped);
+                    result.suspected_duplicates = result
+                        .suspected_duplicates
+                        .saturating_add(file_result.suspected_duplicates);
+                    if file_result.deferred {
+                        result.deferred_files = result.deferred_files.saturating_add(1);
+                    }
+                }
+                Err(e) => {
+                    let msg = format!("Codex 会话文件解析失败 {}: {e}", file_path.display());
+                    log::warn!("[CODEX-SYNC] {msg}");
+                    result.errors.push(msg);
                 }
             }
-            Err(e) => {
-                let msg = format!("Codex 会话文件解析失败 {}: {e}", file_path.display());
-                log::warn!("[CODEX-SYNC] {msg}");
-                result.errors.push(msg);
-            }
         }
+        all_files.extend(files);
     }
 
-    prune_codex_replay_caches(&files);
+    prune_codex_replay_caches(&all_files);
 
     if result.imported > 0 || result.deferred_files > 0 {
         log::info!(

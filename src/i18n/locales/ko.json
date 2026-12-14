@@ -1091,7 +1091,9 @@
       "sshOnlyLabel": "SSH에서만 전환(로컬 계정 유지)",
       "sshOnlyHelp": "이 PC의 Codex는 기본 계정을 유지하고, 계정 전환 시 등록된 SSH 호스트에만 반영합니다.",
       "sshActiveBadgeHint": "등록된 SSH 호스트에서 현재 사용 중",
-      "useOnSsh": "이 계정을 SSH로 전송"
+      "useOnSsh": "이 계정을 SSH로 전송",
+      "syncUsageLabel": "SSH에서 Codex 사용량 동기화",
+      "syncUsageHelp": "활성화된 SSH 호스트의 ~/.codex/sessions 로그(최근 30일 보관 세션 포함)를 증분 동기화하여 CC Switch 사용량에 반영합니다."
     },
     "unifyCodexSessionHistory": "Codex 세션 기록 통합",
     "unifyCodexSessionHistoryDescription": "공식 구독도 타사 공급자와 동일한 custom 공급자 ID를 사용하여 모든 세션이 같은 그룹에 속하게 됩니다. Codex는 세션에 기록된 공급자 ID로 대화를 이어가므로, 이 기능이 꺼져 있으면 공식과 타사 사이를 전환해도 다른 그룹의 이전 세션은 전환한 공급자로 옮겨가지 않습니다. 공식 공급자와 타사 공급자 사이를 자주 전환한다면 이 기능을 켜는 것이 좋습니다. 공식 세션을 공유 그룹으로 옮길 수 있으며(옮기기 전에 자동 백업), 기능을 끌 때 백업에서 복원할 수 있습니다. 주의: 다른 공급자에서 이전 세션을 이어갈 때 해당 백엔드가 세션의 encrypted_content 추론 내용을 복호화하지 못해 실패할 수 있습니다.",

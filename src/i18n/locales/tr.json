@@ -1091,7 +1091,9 @@
       "sshOnlyLabel": "Yalnızca SSH üzerinde değiştir (yerel hesabı koru)",
       "sshOnlyHelp": "Bu bilgisayardaki ana Codex hesabını sabit tutar ve hesap değişikliklerini yalnızca kayıtlı SSH ana makinelerine gönderir.",
       "sshActiveBadgeHint": "Kayıtlı SSH ana makinelerinde şu an etkin",
-      "useOnSsh": "Bu hesabı SSH'a gönder"
+      "useOnSsh": "Bu hesabı SSH'a gönder",
+      "syncUsageLabel": "SSH üzerinden Codex kullanımını eşitle",
+      "syncUsageHelp": "Etkin SSH ana makinelerindeki ~/.codex/sessions günlüklerini (son 30 günün arşivleri dahil) artımlı olarak CC Switch Kullanım paneline aktarır."
     },
     "unifyCodexSessionHistory": "Birleşik Codex oturum geçmişi",
     "unifyCodexSessionHistoryDescription": "Resmî abonelik, üçüncü taraf sağlayıcılarla aynı \"custom\" sağlayıcı kimliğiyle çalışır; böylece tüm oturumlar tek bir grupta toplanır. Codex her oturuma kaydettiği sağlayıcı kimliğiyle devam eder: bu kapalıyken resmî ve üçüncü taraf arasında geçiş yaptığınızda diğer gruptaki eski oturumlar geçişi izlemez. Resmî ve üçüncü taraf sağlayıcılar arasında geçiş yapıyorsanız açın. İsteğe bağlı olarak resmî oturumları paylaşılan gruba taşıyabilir (önce yedeklenir) ve kapatırken yedekten geri yükleyebilirsiniz. Not: eski bir oturumun sağlayıcılar arasında sürdürülmesi başarısız olabilir, çünkü encrypted_content mantığının şifresi yalnızca onu oluşturan arka uç tarafından çözülebilir.",

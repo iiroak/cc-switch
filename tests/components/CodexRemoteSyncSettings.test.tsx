@@ -65,6 +65,7 @@ describe("CodexRemoteSyncSettings", () => {
         hosts: [],
         sshOnly: false,
         remoteProviderId: null,
+        syncUsage: false,
       },
     });
   });
@@ -102,6 +103,45 @@ describe("CodexRemoteSyncSettings", () => {
         hosts: [],
         sshOnly: true,
         remoteProviderId: null,
+      },
+    });
+  });
+
+  it("toggles syncUsage inside the SSH sub-card", async () => {
+    const onChange = vi.fn();
+    render(
+      <CodexRemoteSyncSettings
+        settings={
+          {
+            codexRemoteSync: {
+              enabled: true,
+              restartPolicy: "auto",
+              hosts: [],
+              sshOnly: true,
+              remoteProviderId: null,
+              syncUsage: false,
+            },
+          } as unknown as SettingsFormState
+        }
+        onChange={onChange}
+      />,
+    );
+
+    const toggle = screen.getByRole("switch", {
+      name: "settings.codexRemoteSync.syncUsageLabel",
+    });
+    await act(async () => {
+      fireEvent.click(toggle);
+    });
+
+    expect(onChange).toHaveBeenCalledWith({
+      codexRemoteSync: {
+        enabled: true,
+        restartPolicy: "auto",
+        hosts: [],
+        sshOnly: true,
+        remoteProviderId: null,
+        syncUsage: true,
       },
     });
   });

@@ -7,7 +7,7 @@ use base64::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -390,6 +390,14 @@ struct SshOutput {
 }
 
 fn run_ssh_script(ssh_target: &str, script: &str) -> Result<SshOutput, String> {
+    run_ssh_script_with_timeout(ssh_target, script, SSH_TIMEOUT_SECS)
+}
+
+fn run_ssh_script_with_timeout(
+    ssh_target: &str,
+    script: &str,
+    timeout_secs: u64,
+) -> Result<SshOutput, String> {
     let target = validate_ssh_target(ssh_target)?;
     // On Windows/Unix, allow tests to override `ssh` via PATH when `ssh` exists in PATH,
     // preferring PATH over the System32 fallback so mocked `ssh` scripts work in unit tests.
@@ -454,7 +462,7 @@ fn run_ssh_script(ssh_target: &str, script: &str) -> Result<SshOutput, String> {
         String::from_utf8_lossy(&buf).into_owned()
     });
 
-    let deadline = Instant::now() + Duration::from_secs(SSH_TIMEOUT_SECS);
+    let deadline = Instant::now() + Duration::from_secs(timeout_secs);
     let status = loop {
         match child.try_wait() {
             Ok(Some(st)) => break st,
@@ -465,7 +473,7 @@ fn run_ssh_script(ssh_target: &str, script: &str) -> Result<SshOutput, String> {
                     let _ = stdout_handle.join();
                     let _ = stderr_handle.join();
                     return Err(format!(
-                        "SSH command to '{target}' timed out after {SSH_TIMEOUT_SECS}s"
+                        "SSH command to '{target}' timed out after {timeout_secs}s"
                     ));
                 }
                 std::thread::sleep(Duration::from_millis(50));
@@ -1125,6 +1133,359 @@ pub(crate) fn trigger_on_managed_account_refresh(account_id: &str, refreshed_aut
     });
 }
 
+const USAGE_SSH_TIMEOUT_SECS: u64 = 60;
+const USAGE_ARCHIVE_DAYS: u32 = 30;
+const USAGE_FETCH_BATCH_SIZE: usize = 30;
+static USAGE_MIRROR_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub(crate) struct RemoteSessionEntry {
+    pub(crate) size: u64,
+    pub(crate) mtime: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct RemoteSessionFile {
+    pub rel_path: String,
+    pub size: u64,
+    pub mtime: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct FetchItem {
+    pub rel_path: String,
+    pub offset: u64,
+    pub mtime: i64,
+}
+
+pub(crate) fn remote_codex_sessions_root() -> PathBuf {
+    crate::config::get_app_config_dir().join("remote-codex-sessions")
+}
+
+pub(crate) fn safe_host_dir_name(id: &str) -> String {
+    let cleaned: String = id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect();
+    if cleaned.is_empty() {
+        "host".to_string()
+    } else {
+        cleaned
+    }
+}
+
+pub(crate) fn validate_remote_rel_path(raw: &str) -> Option<String> {
+    let clean = raw.trim();
+    if clean.is_empty()
+        || clean.starts_with('/')
+        || clean.contains('\\')
+        || clean.contains("..")
+        || clean.chars().any(|c| c.is_control())
+    {
+        return None;
+    }
+    if !(clean.starts_with("sessions/") || clean.starts_with("archived_sessions/")) {
+        return None;
+    }
+    if !(clean.ends_with(".jsonl") || clean.ends_with(".jsonl.zst")) {
+        return None;
+    }
+    Some(clean.to_string())
+}
+
+pub(crate) fn build_usage_list_script(codex_home: &str) -> Result<String, String> {
+    let home_expr = remote_codex_home_expr(codex_home)?;
+    Ok(format!(
+        r#"set -eu
+H={home_expr}
+printf 'CCS_HOME:%s\n' "$H"
+emit_dir() {{
+  dir="$1"; shift
+  [ -d "$dir" ] || return 0
+  if stat -c '%s %Y %n' "$dir" >/dev/null 2>&1; then
+    find "$dir" -type f \( -name '*.jsonl' -o -name '*.jsonl.zst' \) "$@" -exec stat -c '%s	%Y	%n' {{}} + 2>/dev/null || true
+  else
+    find "$dir" -type f \( -name '*.jsonl' -o -name '*.jsonl.zst' \) "$@" -exec stat -f '%z	%m	%N' {{}} + 2>/dev/null || true
+  fi
+}}
+emit_dir "$H/sessions"
+emit_dir "$H/archived_sessions" -mtime -{USAGE_ARCHIVE_DAYS}
+"#
+    ))
+}
+
+pub(crate) fn parse_usage_list_output(stdout: &str) -> Vec<RemoteSessionFile> {
+    let mut lines = stdout.lines();
+    let home_prefix = lines
+        .find_map(|l| l.strip_prefix("CCS_HOME:"))
+        .map(|s| s.trim().trim_end_matches('/').to_string())
+        .unwrap_or_default();
+
+    let mut files = Vec::new();
+    for line in stdout.lines() {
+        if line.starts_with("CCS_HOME:") {
+            continue;
+        }
+        let mut parts = line.splitn(3, '\t');
+        let (Some(size_s), Some(mtime_s), Some(raw_path)) =
+            (parts.next(), parts.next(), parts.next())
+        else {
+            continue;
+        };
+        let (Ok(size), Ok(mtime)) = (size_s.trim().parse::<u64>(), mtime_s.trim().parse::<i64>())
+        else {
+            continue;
+        };
+        let trimmed_path = raw_path.trim();
+        let rel = if !home_prefix.is_empty() {
+            trimmed_path
+                .strip_prefix(&format!("{home_prefix}/"))
+                .unwrap_or(trimmed_path)
+        } else {
+            trimmed_path
+        };
+        if let Some(valid) = validate_remote_rel_path(rel) {
+            files.push(RemoteSessionFile {
+                rel_path: valid,
+                size,
+                mtime,
+            });
+        }
+    }
+    files
+}
+
+fn local_mirror_file_path(mirror_dir: &Path, rel_path: &str) -> PathBuf {
+    let mut path = mirror_dir.to_path_buf();
+    for segment in rel_path.split('/') {
+        path.push(segment);
+    }
+    path
+}
+
+pub(crate) fn plan_usage_fetch(
+    mirror_dir: &Path,
+    manifest: &HashMap<String, RemoteSessionEntry>,
+    remote_files: &[RemoteSessionFile],
+) -> Vec<FetchItem> {
+    let mut items = Vec::new();
+    for rf in remote_files {
+        let local_path = local_mirror_file_path(mirror_dir, &rf.rel_path);
+        let local_len = std::fs::metadata(&local_path).ok().map(|m| m.len());
+        let same_manifest = manifest
+            .get(&rf.rel_path)
+            .is_some_and(|e| e.size == rf.size && e.mtime == rf.mtime);
+        if same_manifest && local_len == Some(rf.size) {
+            continue;
+        }
+        let offset = match local_len {
+            Some(len) if rf.rel_path.ends_with(".jsonl") && len > 0 && rf.size > len => len,
+            _ => 0,
+        };
+        items.push(FetchItem {
+            rel_path: rf.rel_path.clone(),
+            offset,
+            mtime: rf.mtime,
+        });
+    }
+    items
+}
+
+pub(crate) fn build_usage_fetch_script(
+    codex_home: &str,
+    items: &[FetchItem],
+) -> Result<String, String> {
+    let home_expr = remote_codex_home_expr(codex_home)?;
+    let mut script = format!("set -eu\nH={home_expr}\n");
+    for item in items {
+        let valid = validate_remote_rel_path(&item.rel_path)
+            .ok_or_else(|| format!("Invalid remote session path: {}", item.rel_path))?;
+        let path_expr = format!("\"$H\"/{}", shell_single_quote(&valid));
+        let tag = STANDARD.encode(valid.as_bytes());
+        let append_flag = if item.offset > 0 { 1 } else { 0 };
+        let start_byte = item.offset.saturating_add(1);
+        script.push_str(&format!(
+            "printf 'CCS_FILE:%s:%s\\n' '{tag}' '{append_flag}'\n\
+             if [ -f {path_expr} ]; then\n\
+               tail -c +{start_byte} {path_expr} | base64 | tr -d '\\r\\n'\n\
+             fi\n\
+             printf '\\nCCS_END\\n'\n"
+        ));
+    }
+    Ok(script)
+}
+
+fn apply_usage_fetch_output(
+    mirror_dir: &Path,
+    stdout: &str,
+    expected_mtimes: &HashMap<String, i64>,
+    manifest: &mut HashMap<String, RemoteSessionEntry>,
+) -> Result<(), String> {
+    let mut lines = stdout.lines().peekable();
+    while let Some(line) = lines.next() {
+        let Some(rest) = line.strip_prefix("CCS_FILE:") else {
+            continue;
+        };
+        let Some((tag, flag)) = rest.split_once(':') else {
+            continue;
+        };
+        let rel_bytes = STANDARD
+            .decode(tag.trim())
+            .map_err(|e| format!("Failed decoding path tag: {e}"))?;
+        let rel_raw =
+            String::from_utf8(rel_bytes).map_err(|e| format!("Invalid UTF-8 path tag: {e}"))?;
+        let Some(rel_path) = validate_remote_rel_path(&rel_raw) else {
+            continue;
+        };
+        let append = flag.trim() == "1";
+
+        let mut b64 = String::new();
+        for data_line in lines.by_ref() {
+            if data_line.trim() == "CCS_END" {
+                break;
+            }
+            b64.push_str(data_line.trim());
+        }
+        let bytes = if b64.is_empty() {
+            Vec::new()
+        } else {
+            STANDARD
+                .decode(&b64)
+                .map_err(|e| format!("Failed decoding session bytes for {rel_path}: {e}"))?
+        };
+
+        let target = local_mirror_file_path(mirror_dir, &rel_path);
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        if append && target.is_file() {
+            if !bytes.is_empty() {
+                let mut f = std::fs::OpenOptions::new()
+                    .append(true)
+                    .open(&target)
+                    .map_err(|e| e.to_string())?;
+                f.write_all(&bytes).map_err(|e| e.to_string())?;
+            }
+        } else {
+            crate::config::atomic_write(&target, &bytes).map_err(|e| e.to_string())?;
+        }
+        let actual_size = std::fs::metadata(&target).map(|m| m.len()).unwrap_or(0);
+        let mtime = expected_mtimes.get(&rel_path).copied().unwrap_or(0);
+        manifest.insert(
+            rel_path,
+            RemoteSessionEntry {
+                size: actual_size,
+                mtime,
+            },
+        );
+    }
+    Ok(())
+}
+
+fn sync_usage_mirror_for_host(host: &CodexRemoteHost) -> Result<PathBuf, String> {
+    let mirror_dir = remote_codex_sessions_root().join(safe_host_dir_name(&host.id));
+    std::fs::create_dir_all(&mirror_dir).map_err(|e| e.to_string())?;
+    let manifest_path = mirror_dir.join("manifest.json");
+    let mut manifest: HashMap<String, RemoteSessionEntry> = std::fs::read(&manifest_path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default();
+
+    let list_script = build_usage_list_script(&host.codex_home)?;
+    let list_out = run_ssh_script_with_timeout(&host.ssh_target, &list_script, SSH_TIMEOUT_SECS)?;
+    if list_out.exit_code != Some(0) {
+        let msg = list_out.stderr.trim();
+        return Err(if msg.is_empty() {
+            format!("SSH session list exited with {:?}", list_out.exit_code)
+        } else {
+            msg.to_string()
+        });
+    }
+
+    let remote_files = parse_usage_list_output(&list_out.stdout);
+    let remote_set: HashSet<&str> = remote_files.iter().map(|f| f.rel_path.as_str()).collect();
+    let stale: Vec<String> = manifest
+        .keys()
+        .filter(|k| !remote_set.contains(k.as_str()))
+        .cloned()
+        .collect();
+    let had_stale = !stale.is_empty();
+    for old_rel in stale {
+        manifest.remove(&old_rel);
+        let _ = std::fs::remove_file(local_mirror_file_path(&mirror_dir, &old_rel));
+    }
+
+    let fetch_items = plan_usage_fetch(&mirror_dir, &manifest, &remote_files);
+    if !fetch_items.is_empty() {
+        let expected_mtimes: HashMap<String, i64> = remote_files
+            .iter()
+            .map(|f| (f.rel_path.clone(), f.mtime))
+            .collect();
+        for chunk in fetch_items.chunks(USAGE_FETCH_BATCH_SIZE) {
+            let fetch_script = build_usage_fetch_script(&host.codex_home, chunk)?;
+            let fetch_out = run_ssh_script_with_timeout(
+                &host.ssh_target,
+                &fetch_script,
+                USAGE_SSH_TIMEOUT_SECS,
+            )?;
+            if fetch_out.exit_code != Some(0) {
+                let msg = fetch_out.stderr.trim();
+                return Err(if msg.is_empty() {
+                    format!("SSH session fetch exited with {:?}", fetch_out.exit_code)
+                } else {
+                    msg.to_string()
+                });
+            }
+            apply_usage_fetch_output(
+                &mirror_dir,
+                &fetch_out.stdout,
+                &expected_mtimes,
+                &mut manifest,
+            )?;
+        }
+    }
+    if had_stale || !fetch_items.is_empty() {
+        if let Err(e) = crate::config::write_json_file(&manifest_path, &manifest) {
+            log::warn!("[CodexRemoteUsage] Failed saving manifest: {e}");
+        }
+    }
+
+    Ok(mirror_dir)
+}
+
+/// Incrementally mirrors remote `~/.codex/sessions` logs from enabled SSH hosts
+/// and returns the local mirror directories to scan alongside `~/.codex`.
+pub(crate) fn sync_remote_usage_mirrors() -> Vec<PathBuf> {
+    let remote = settings::codex_remote_sync();
+    if !remote.enabled || !remote.sync_usage {
+        return Vec::new();
+    }
+    let active_hosts: Vec<CodexRemoteHost> =
+        remote.hosts.into_iter().filter(|h| h.enabled).collect();
+    if active_hosts.is_empty() {
+        return Vec::new();
+    }
+
+    let _guard = USAGE_MIRROR_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut dirs = Vec::with_capacity(active_hosts.len());
+    for host in &active_hosts {
+        let fallback_dir = remote_codex_sessions_root().join(safe_host_dir_name(&host.id));
+        match sync_usage_mirror_for_host(host) {
+            Ok(dir) => dirs.push(dir),
+            Err(err) => {
+                log::warn!(
+                    "[CodexRemoteUsage] Failed mirroring sessions from {}: {err}",
+                    host.ssh_target
+                );
+                if fallback_dir.is_dir() {
+                    dirs.push(fallback_dir);
+                }
+            }
+        }
+    }
+    dirs
+}
+
 /// Called after `codex_direct::run_with_edits` commits changes to local `~/.codex/*`.
 /// Runs asynchronously in the background so local provider switching stays instantaneous.
 pub(crate) fn trigger_after_codex_change(live_changed: bool, auth_bytes: Option<Vec<u8>>) {
@@ -1406,5 +1767,58 @@ Host "ubuntukaori"
         assert!(res.ok, "{res:?}");
         assert!(res.restarted_remote);
         assert!(!res.needs_restart_confirm);
+    }
+
+    #[test]
+    fn validates_remote_session_paths_and_plans_incremental_append() {
+        assert_eq!(
+            validate_remote_rel_path("sessions/2026/12/14/rollout-1.jsonl").as_deref(),
+            Some("sessions/2026/12/14/rollout-1.jsonl")
+        );
+        assert_eq!(
+            validate_remote_rel_path("archived_sessions/r.jsonl.zst").as_deref(),
+            Some("archived_sessions/r.jsonl.zst")
+        );
+        assert!(validate_remote_rel_path("../secret.jsonl").is_none());
+        assert!(validate_remote_rel_path("/abs/sessions/r.jsonl").is_none());
+        assert!(validate_remote_rel_path("sessions/auth.json").is_none());
+
+        let parsed = parse_usage_list_output(
+            "CCS_HOME:/home/kaori/.codex\n\
+             120\t1700000000\t/home/kaori/.codex/sessions/2026/12/14/a.jsonl\n\
+             50\t1700000001\t/home/kaori/.codex/sessions/bad/../../x.jsonl\n",
+        );
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].rel_path, "sessions/2026/12/14/a.jsonl");
+        assert_eq!(parsed[0].size, 120);
+
+        let mirror = tempfile::tempdir().unwrap();
+        let target = mirror.path().join("sessions/2026/12/14/a.jsonl");
+        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+        std::fs::write(&target, b"{\"a\":1}\n").unwrap();
+
+        let mut manifest = HashMap::new();
+        manifest.insert(
+            "sessions/2026/12/14/a.jsonl".to_string(),
+            RemoteSessionEntry {
+                size: 8,
+                mtime: 1699999999,
+            },
+        );
+        let plan = plan_usage_fetch(mirror.path(), &manifest, &parsed);
+        assert_eq!(plan.len(), 1);
+        assert_eq!(plan[0].offset, 8);
+
+        let tag = STANDARD.encode("sessions/2026/12/14/a.jsonl");
+        let delta = STANDARD.encode("{\"b\":2}\n");
+        let out = format!("CCS_FILE:{tag}:1\n{delta}\nCCS_END\n");
+        let mut expected_mtimes = HashMap::new();
+        expected_mtimes.insert("sessions/2026/12/14/a.jsonl".to_string(), 1700000000);
+        apply_usage_fetch_output(mirror.path(), &out, &expected_mtimes, &mut manifest).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&target).unwrap(),
+            "{\"a\":1}\n{\"b\":2}\n"
+        );
+        assert_eq!(manifest["sessions/2026/12/14/a.jsonl"].size, 16);
     }
 }

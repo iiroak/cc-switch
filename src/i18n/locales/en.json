@@ -1091,7 +1091,9 @@
       "sshOnlyLabel": "Only switch on SSH (keep local account)",
       "sshOnlyHelp": "Keep your primary Codex account active on this computer and send Codex account switches only to registered SSH hosts.",
       "sshActiveBadgeHint": "Currently active on registered SSH hosts",
-      "useOnSsh": "Send this account to SSH"
+      "useOnSsh": "Send this account to SSH",
+      "syncUsageLabel": "Sync Codex usage from SSH",
+      "syncUsageHelp": "Incrementally mirrors remote ~/.codex/sessions logs (plus the last 30 days of archived sessions) from enabled SSH hosts into CC Switch Usage."
     },
     "unifyCodexSessionHistory": "Unified Codex session history",
     "unifyCodexSessionHistoryDescription": "Official subscriptions run under the same \"custom\" provider id as third-party providers, so all sessions share one group. Codex continues each session under the provider id it recorded: with this off, old sessions in the other group don't follow a switch between official and third-party providers. Turn this on if you switch between official and third-party providers. You can optionally migrate official sessions into the shared group (backed up first) and restore them from backup when you turn it off. Note: resuming an old session across providers may fail because its encrypted_content reasoning can only be decrypted by the backend that created it.",

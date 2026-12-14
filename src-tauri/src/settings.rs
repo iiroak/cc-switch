@@ -518,6 +518,9 @@ pub struct CodexRemoteSyncSettings {
     /// Provider ID currently active on SSH hosts when `ssh_only` is enabled.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remote_provider_id: Option<String>,
+    /// Mirror `~/.codex/sessions` usage logs from enabled SSH hosts into CC Switch Usage.
+    #[serde(default)]
+    pub sync_usage: bool,
 }
 
 impl CodexRemoteSyncSettings {

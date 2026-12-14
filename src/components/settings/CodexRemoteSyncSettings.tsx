@@ -36,6 +36,7 @@ export const DEFAULT_CODEX_REMOTE_SYNC: CodexRemoteSyncConfig = {
   hosts: [],
   sshOnly: false,
   remoteProviderId: null,
+  syncUsage: false,
 };
 
 export function CodexRemoteSyncSettings({
@@ -269,6 +270,25 @@ export function CodexRemoteSyncSettings({
                 aria-label={t("settings.codexRemoteSync.sshOnlyLabel")}
                 onCheckedChange={(sshOnly) =>
                   void saveConfig({ ...config, sshOnly })
+                }
+              />
+            }
+          />
+
+          <SettingsRow
+            className="px-3 py-2.5"
+            label={t("settings.codexRemoteSync.syncUsageLabel")}
+            help={{
+              title: t("settings.codexRemoteSync.syncUsageLabel"),
+              body: t("settings.codexRemoteSync.syncUsageHelp"),
+            }}
+            control={
+              <Switch
+                checked={config.syncUsage ?? false}
+                disabled={saving}
+                aria-label={t("settings.codexRemoteSync.syncUsageLabel")}
+                onCheckedChange={(syncUsage) =>
+                  void saveConfig({ ...config, syncUsage })
                 }
               />
             }

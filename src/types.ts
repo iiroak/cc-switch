@@ -447,6 +447,7 @@ export interface CodexRemoteSyncSettings {
   hosts: CodexRemoteHost[];
   sshOnly?: boolean;
   remoteProviderId?: string | null;
+  syncUsage?: boolean;
 }
 
 export interface Settings {

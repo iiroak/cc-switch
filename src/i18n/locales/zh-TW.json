@@ -1091,7 +1091,9 @@
       "sshOnlyLabel": "僅在 SSH 上切換（保留本機帳號）",
       "sshOnlyHelp": "保持本機 Codex 使用目前主帳號，切換 Codex 帳號時僅推送到已登記的 SSH 主機。",
       "sshActiveBadgeHint": "目前正在已登記的 SSH 主機上使用",
-      "useOnSsh": "將此帳號傳送至 SSH"
+      "useOnSsh": "將此帳號傳送至 SSH",
+      "syncUsageLabel": "從 SSH 同步 Codex 用量",
+      "syncUsageHelp": "增量擷取已啟用 SSH 主機上的 ~/.codex/sessions 工作階段紀錄（及最近 30 天封存檔）至 CC Switch 用量統計。"
     },
     "unifyCodexSessionHistory": "統一 Codex 會話歷史",
     "unifyCodexSessionHistoryDescription": "官方訂閱改用和第三方相同的 custom 供應商標識執行，官方與第三方的會話歸到同一組。Codex 繼續對話時按會話自己記的供應商標識走：不開啟時，在官方和第三方之間切換後，另一組的舊會話不會跟著換到新供應商。經常在官方和第三方之間切換時建議開啟。可選擇把官方組的會話遷入這一組（遷移前自動備份），關閉時可按備份還原。注意：跨供應商繼續舊會話時，對方後端可能無法解密會話中的 encrypted_content 推理內容，導致繼續失敗",

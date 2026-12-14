@@ -1091,7 +1091,9 @@
       "sshOnlyLabel": "SSH のみ切り替え（ローカルアカウントを維持）",
       "sshOnlyHelp": "この PC の Codex はメインアカウントのまま維持し、アカウント切替を登録済み SSH ホストにのみ反映します。",
       "sshActiveBadgeHint": "登録済み SSH ホストで現在使用中",
-      "useOnSsh": "このアカウントを SSH に送信"
+      "useOnSsh": "このアカウントを SSH に送信",
+      "syncUsageLabel": "SSH から Codex 使用量を同期",
+      "syncUsageHelp": "有効な SSH ホストの ~/.codex/sessions ログ（および直近 30 日分のアーカイブ）を差分取得して CC Switch の使用量に反映します。"
     },
     "unifyCodexSessionHistory": "Codex セッション履歴を統一",
     "unifyCodexSessionHistoryDescription": "公式サブスクリプションもサードパーティと同じ custom プロバイダー ID で動作し、公式とサードパーティのセッションが同じグループにまとまります。Codex はセッションに記録されたプロバイダー ID で再開するため、オフのままだと公式とサードパーティを切り替えても、別グループの古いセッションは切り替え後のプロバイダーに移りません。公式とサードパーティを切り替えて使う場合はオンを推奨します。公式グループのセッションの移行も選択でき（移行前に自動バックアップ）、オフにする際はバックアップから復元できます。注意：プロバイダーをまたいで古いセッションを再開すると、encrypted_content の推論内容を相手のバックエンドが復号できず、再開に失敗する場合があります。",

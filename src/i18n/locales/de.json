@@ -1091,7 +1091,9 @@
       "sshOnlyLabel": "Nur über SSH wechseln (lokales Konto behalten)",
       "sshOnlyHelp": "Behält das lokale Hauptkonto auf diesem Rechner bei und sendet Kontowechsel nur an registrierte SSH-Hosts.",
       "sshActiveBadgeHint": "Derzeit auf registrierten SSH-Hosts aktiv",
-      "useOnSsh": "Dieses Konto an SSH senden"
+      "useOnSsh": "Dieses Konto an SSH senden",
+      "syncUsageLabel": "Codex-Nutzung über SSH synchronisieren",
+      "syncUsageHelp": "Spiegelt entfernte ~/.codex/sessions-Protokolle (plus archivierte Sitzungen der letzten 30 Tage) inkrementell von aktiven SSH-Hosts in die CC Switch-Nutzung."
     },
     "unifyCodexSessionHistory": "Einheitlicher Codex-Sitzungsverlauf",
     "unifyCodexSessionHistoryDescription": "Offizielle Abonnements laufen unter derselben Anbieter-ID „custom“ wie Drittanbieter, sodass alle Sitzungen eine gemeinsame Gruppe bilden. Codex setzt jede Sitzung unter der Anbieter-ID fort, die sie gespeichert hat: Ist die Option aus, folgen alte Sitzungen der anderen Gruppe einem Wechsel zwischen offiziellem Abonnement und Drittanbietern nicht. Aktivieren Sie dies, wenn Sie zwischen offiziellen und Drittanbietern wechseln. Optional können Sie offizielle Sitzungen in die gemeinsame Gruppe migrieren (zuvor wird gesichert) und beim Ausschalten aus der Sicherung wiederherstellen. Hinweis: Das Fortsetzen einer alten Sitzung über Anbietergrenzen hinweg kann fehlschlagen, da das verschlüsselte Reasoning in encrypted_content nur vom Backend entschlüsselt werden kann, das es erzeugt hat.",
